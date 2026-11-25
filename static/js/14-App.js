@@ -1,7 +1,7 @@
 function App(){
 const[scr,setScr]=S('splash');const[v,setV]=S('home');const[ds,setDs]=S(null);const[pp,setPp]=S(null);const[from,setFrom]=S('research');
 const[saved,setSaved]=S([]);const[lib,setLib]=S({});const[hist,setHist]=S([]);const[current,setCurrent]=S(null);const runs=R({});
-const[s,set]=S({model:'Gemini 2.5 Flash (free tier)',engine:'OpenAlex + Semantic Scholar',max:'10',selectedPapers:'5',provider:'Google Gemini',apiKeys:{},theme:'Light',font:'Medium',notify:true});
+const[s,set]=S({model:'Gemini 3.5 Flash-Lite',engine:'OpenAlex + Semantic Scholar',max:'10',selectedPapers:'5',provider:'Google Gemini',apiKeys:{},theme:'Light',font:'Medium',notify:true});
 E(()=>{const r=document.documentElement;r.dataset.theme=s.theme==='System'?'':s.theme.toLowerCase();if(!s.theme||s.theme==='System')delete r.dataset.theme;r.style.setProperty('--fs',{Small:'14px',Medium:'15px',Large:'17px'}[s.font])},[s.theme,s.font]);
 const start=(q,cons,task,target)=>{
   const selected=Number(s.selectedPapers),limit=Number(s.max);

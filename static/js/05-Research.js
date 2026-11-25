@@ -19,7 +19,7 @@ if(!run.token){const keys=run.settings.apiKeys||{},credentials={gemini_api_key:(
 if((keys.OpenAlex||'').trim())credentials.openalex_api_key=keys.OpenAlex.trim();if((keys['Semantic Scholar']||'').trim())credentials.semantic_scholar_api_key=keys['Semantic Scholar'].trim();
 run.token=(await ReviewAPI.session(credentials,signal)).token}
 if(run.ds&&run.ds.file&&!run.datasetId){run.status='uploading';update();run.datasetId=(await ReviewAPI.upload(run.ds.file,run.token,signal)).dataset_id}
-if(!run.reviewId){const providers={'OpenAlex':'openalex','Semantic Scholar':'semantic_scholar','OpenAlex + Semantic Scholar':'both'},models={'Gemini 2.5 Flash (free tier)':'gemini-2.5-flash','Gemini 2.5 Pro':'gemini-2.5-pro'};
+if(!run.reviewId){const providers={'OpenAlex':'openalex','Semantic Scholar':'semantic_scholar','OpenAlex + Semantic Scholar':'both'},models={'Gemini 3.5 Flash-Lite':'gemini-3.5-flash-lite','Gemini 2.5 Flash':'gemini-2.5-flash','Gemini 2.5 Flash (free tier)':'gemini-2.5-flash','Gemini 2.5 Pro':'gemini-2.5-pro'};
 const body={question:run.q,constraints:run.cons?[run.cons]:[],task:run.task||'classification',provider:providers[run.settings.engine],model:models[run.settings.model],papers_per_search:Number(run.settings.max),selected_papers:Number(run.settings.selectedPapers),client_request_id:run.id};
 if(run.datasetId){body.dataset_id=run.datasetId;body.target_column=run.target}
 const job=await ReviewAPI.start(body,run.token,signal);run.reviewId=job.review_id;run.status=job.status}

@@ -161,6 +161,7 @@ function Settings({s,set}) {
 
   // Language model options
   const models = [
+    'Gemini 3.5 Flash-Lite',
     'Gemini 2.5 Flash',
     'Gemini 2.5 Pro',
     'OpenAI GPT-4.1 mini',

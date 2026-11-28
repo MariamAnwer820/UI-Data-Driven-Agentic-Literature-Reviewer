@@ -1,20 +1,23 @@
 /* The local API is deliberately loopback-only. Tokens and keys stay in memory. */
 const ReviewAPI = (() => {
-  const base = 'http://127.0.0.1:8000';
+  // Only a loopback port can be overridden for local development and tests.
+  const base = (() => { try { const url = new URL(window.REVIEW_API_BASE_URL || 'http://127.0.0.1:8000'); if (url.protocol === 'http:' && url.hostname === '127.0.0.1' && !url.username && !url.password && (url.pathname === '/' || !url.pathname) && !url.search && !url.hash) return url.origin; } catch (_) {} return 'http://127.0.0.1:8000'; })();
+  let scope = new AbortController();
+  function abortAll() { scope.abort(); scope = new AbortController(); }
   async function request(path, options = {}, token) {
     const headers = { ...options.headers };
     if (token) headers.Authorization = 'Bearer ' + token;
     let response;
-    try { response = await fetch(base + path, { ...options, headers }); }
+    try { const signal = options.signal ? AbortSignal.any([options.signal, scope.signal]) : scope.signal; response = await fetch(base + path, { ...options, headers, signal }); }
     catch (error) {
       if (error.name === 'AbortError') throw error;
-      throw new Error('Cannot reach the local backend. Start the API on 127.0.0.1:8000.');
+      throw new Error('Cannot reach the backend. Check that the local API is running.');
     }
     if (!response.ok) {
       let message = 'Backend request failed (' + response.status + ').';
-      try { const body = await response.json(); if (typeof body.detail === 'string') message = body.detail; }
+      try { const body = await response.json(); if (typeof body.detail === 'string') message = body.detail; else if (Array.isArray(body.detail)) message = body.detail.map(item => (Array.isArray(item.loc) ? item.loc.filter(x => x !== 'body').join('.') + ': ' : '') + (item.msg || 'Invalid value')).join('; '); }
       catch (_) { /* Keep the generic message. */ }
-      throw new Error(message);
+      const error = new Error(message); error.status = response.status; throw error;
     }
     return response;
   }
@@ -40,7 +43,18 @@ const ReviewAPI = (() => {
     process(buffer);
   }
   return {
-    session: (credentials, signal) => json('/api/sessions', 'POST', credentials, null, signal),
+    abortAll,
+    base,
+    health: signal => fetch(base + '/health', {method:'GET', cache:'no-store', signal}),
+    register: (credentials, signal) => json('/api/accounts/register', 'POST', credentials, null, signal),
+    login: (credentials, signal) => json('/api/accounts/login', 'POST', credentials, null, signal),
+    logout: (token, signal) => json('/api/accounts/logout', 'POST', undefined, token, signal),
+    createSession: (credentials, token, signal) => json('/api/sessions', 'POST', credentials, token, signal),
+    session: (credentials, signal, token) => json('/api/sessions', 'POST', credentials, token, signal),
+    getAccountReviews: (token, signal) => json('/api/accounts/reviews', 'GET', undefined, token, signal),
+    getSavedReport: (id, token, signal) => json('/api/accounts/reviews/' + encodeURIComponent(id) + '/report', 'GET', undefined, token, signal),
+    getSavedMarkdown: async (id, token, signal) => (await request('/api/accounts/reviews/' + encodeURIComponent(id) + '/report?format=markdown', {signal}, token)).text(),
+    restoreReview: (id, credentials, token, signal) => json('/api/accounts/reviews/' + encodeURIComponent(id) + '/restore', 'POST', credentials, token, signal),
     upload: async (file, token, signal) => (await request('/api/datasets', {
       method: 'POST', headers: { 'Content-Type': 'text/csv' }, body: file, signal
     }, token)).json(),

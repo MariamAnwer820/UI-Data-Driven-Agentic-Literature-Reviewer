@@ -17,26 +17,46 @@
         controller.close();
       }}),{status:200});
     }
-    if(url.endsWith('/api/sessions')) return Response.json({token:'test-token'});
+    if(url.endsWith('/api/accounts/register')) { const body=JSON.parse(options.body); if(body.email==='duplicate@example.test')return Response.json({detail:'Account cannot be created.'},{status:409}); if(body.email==='invalid')return Response.json({detail:[{loc:['body','email'],msg:'Enter a valid email address.'}]},{status:422});return Response.json({status:'created'},{status:201}); }
+    if(url.endsWith('/api/accounts/login')) { if(JSON.parse(options.body).email==='wrong@example.test')return Response.json({detail:'Invalid email or password.'},{status:401}); return Response.json({token:'account-token',expires_in_seconds:14400}); }
+    if(url.endsWith('/api/accounts/logout')) return new Response(null,{status:204});
+    if(url.endsWith('/api/accounts/reviews')) return Response.json([{review_id:'review-id',status:'paused'}]);
+    if(url.endsWith('/restore')) return Response.json({token:'restored-token',expires_in_seconds:14400,events:[],status:'paused'});
+    if(url.includes('/report?format=markdown')) return new Response('# report');
+    if(url.endsWith('/report')) return Response.json({validated_report:{}});
+    if(url.endsWith('/api/sessions')) return Response.json({token:'test-token',expires_in_seconds:14400});
     if(url.endsWith('/api/datasets')) return Response.json({dataset_id:'dataset-id'});
     if(url.endsWith('/api/reviews')) return Response.json({review_id:'review-id',status:'running'});
     if(url.endsWith('/api/session')) return new Response(null,{status:204});
     return Response.json({detail:'Unavailable'},{status:503});
   };
   try {
-    const session=await ReviewAPI.session({gemini_api_key:'test-key'});
+    for(const [email,status] of [['duplicate@example.test',409],['invalid',422]]) {try {await ReviewAPI.register({email,password:'123456789012'});throw new Error('Expected registration error')} catch(error){assert(error.status===status && (status!==422 || error.message.includes('email:')),'registration error '+status)}}
+    try {await ReviewAPI.login({email:'wrong@example.test',password:'123456789012'});throw new Error('Expected login error')} catch(error){assert(error.status===401,'login error')}
+    await ReviewAPI.register({email:'a@example.com',password:'123456789012'});
+    const account=await ReviewAPI.login({email:'a@example.com',password:'123456789012'});
+    assert(account.expires_in_seconds===14400,'account lifetime');
+    await ReviewAPI.getAccountReviews(account.token); assert(calls.at(-1).options.headers.Authorization==='Bearer account-token','history account bearer');
+    const session=await ReviewAPI.createSession({gemini_api_key:'test-key'},account.token);
+    assert(calls.at(-1).options.headers.Authorization==='Bearer account-token','session account bearer');
+    assert(session.expires_in_seconds===14400,'review lifetime');
     assert(session.token==='test-token','session response');
     const file=new Blob(['a,b\n1,2'],{type:'text/csv'});
     await ReviewAPI.upload(file,session.token);
-    assert(calls[1].options.headers.Authorization==='Bearer test-token','upload bearer');
-    assert(calls[1].options.body===file,'raw CSV body');
+    assert(calls.at(-1).options.headers.Authorization==='Bearer test-token','upload bearer');
+    assert(calls.at(-1).options.body===file,'raw CSV body');
     await ReviewAPI.start({question:'test'},session.token);
-    assert(JSON.parse(calls[2].options.body).question==='test','review JSON');
+    assert(JSON.parse(calls.at(-1).options.body).question==='test','review JSON');
     const events=[]; await ReviewAPI.events('review-id',session.token,0,e=>events.push(e));
     assert(events.length===2 && events[0].type==='progress' && events[1].status==='paused','fragmented stream');
     try {await ReviewAPI.status('review-id',session.token); throw new Error('missing error');}
-    catch(error) {assert(error.message==='Unavailable','error detail');}
-    await ReviewAPI.close(session.token);
+    catch(error) {assert(error.message==='Unavailable' && error.status===503,'error detail and status');}
+    const restored=await ReviewAPI.restoreReview('review-id',{gemini_api_key:'test-key'},account.token);
+    assert(restored.token==='restored-token' && calls.at(-1).options.headers.Authorization==='Bearer account-token','restore account bearer');
+    await ReviewAPI.getSavedReport('review-id',account.token); assert(calls.at(-1).options.headers.Authorization==='Bearer account-token','saved report bearer');
+    assert(await ReviewAPI.getSavedMarkdown('review-id',account.token)==='# report','saved markdown');
+    await ReviewAPI.close(session.token); await ReviewAPI.logout(account.token);
+    assert(calls.at(-1).options.headers.Authorization==='Bearer account-token','logout account bearer');
     document.title='PASS'; document.getElementById('result').textContent='PASS: session, upload, review, streaming, errors, close';
   } catch(error) {document.title='FAIL';document.getElementById('result').textContent='FAIL: '+error.message;}
 })();

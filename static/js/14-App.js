@@ -1,28 +1,32 @@
 function App(){
-const[scr,setScr]=S('splash');const[v,setV]=S('home');const[ds,setDs]=S(null);const[pp,setPp]=S(null);const[from,setFrom]=S('research');
-const[saved,setSaved]=S([]);const[lib,setLib]=S({});const[hist,setHist]=S([]);const[current,setCurrent]=S(null);const runs=R({});
-const[s,set]=S({model:'Gemini 3.5 Flash-Lite',engine:'OpenAlex + Semantic Scholar',max:'10',selectedPapers:'5',provider:'Google Gemini',apiKeys:{},theme:'Light',font:'Medium',notify:true});
+const [connected,setConnected]=S(false);
+const [auth,setAuth]=S(null),[notice,setNotice]=S(''),[v,setV]=S('home'),[ds,setDs]=S(null),[pp,setPp]=S(null),[from,setFrom]=S('research');
+const [saved,setSaved]=S([]),[lib,setLib]=S({}),[hist,setHist]=S([]),[current,setCurrent]=S(null),[historyState,setHistoryState]=S({loading:false,error:''});
+const runs=R({}),authRef=R(null),generation=R(0),historySeq=R(0);
+const [s,set]=S({model:'Gemini 3.5 Flash-Lite',engine:'OpenAlex + Semantic Scholar',max:'10',selectedPapers:'5',provider:'Google Gemini',apiKeys:{},theme:'Light',font:'Medium',notify:true});
 E(()=>{const r=document.documentElement;r.dataset.theme=s.theme==='System'?'':s.theme.toLowerCase();if(!s.theme||s.theme==='System')delete r.dataset.theme;r.style.setProperty('--fs',{Small:'14px',Medium:'15px',Large:'17px'}[s.font])},[s.theme,s.font]);
-const start=(q,cons,task,target)=>{
-  const selected=Number(s.selectedPapers),limit=Number(s.max);
-  if(!Number.isInteger(selected)||selected<1||selected>1000||!Number.isInteger(limit)||limit<1||limit>1000){alert('Paper limits must be whole numbers from 1 to 1000.');return}
-  const id=crypto.randomUUID();const run={id,q,cons,task,target,ds,settings:{...s,apiKeys:{...s.apiKeys}},events:[],lastId:0,status:'starting'};
-  runs.current[id]=run;setHist(hh=>[{id,t:q.length>44?q.slice(0,44)+'…':q,q,d:new Date().toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'}),n:null},...hh].slice(0,30));setCurrent(run);setV('research');
-};
-const startFrom=id=>{const run=runs.current[id];if(run){setCurrent(run);setV('research')}};
-const onDone=(run,data)=>{setLib(l=>{const n={...l};data.papers.forEach(p=>{n[p.id]=p});return n});
-  setHist(hh=>[{id:run.id,t:run.q.length>44?run.q.slice(0,44)+'…':run.q,q:run.q,d:new Date().toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'}),n:data.papers.length},...hh.filter(e=>e.id!==run.id)].slice(0,30))};
-const toggle=id=>setSaved(a=>a.includes(id)?a.filter(i=>i!==id):[...a,id]);
-const open=p=>{setFrom(v==='saved'?'saved':'research');setPp(p);setV('paper')};
-const back=()=>setV(from);const go=k=>setV(k);
-if(scr==='splash')return h(Welcome2,{go:()=>setScr('login')});if(scr==='login')return h(Login,{ok:()=>setScr('app')});
+function clearAccount(message,skipAbort){generation.current++;historySeq.current++;authRef.current=null;if(!skipAbort)ReviewAPI.abortAll();runs.current={};setAuth(null);setCurrent(null);setHist([]);setSaved([]);setLib({});setDs(null);setPp(null);setFrom('research');setV('home');setHistoryState({loading:false,error:''});set(prev=>({...prev,apiKeys:{},visibleApiKeys:{},keySaved:false}));setNotice(message||'')}
+function accountToken(){const a=authRef.current;if(!a)throw new Error('Please sign in.');if(Date.now()>=a.expiresAt){clearAccount('Your account session expired. Please sign in again.');throw new Error('Your account session expired. Please sign in again.')}return a.token}
+function accountError(error){if(error.status===401&&authRef.current)clearAccount('Your account session expired or is no longer valid. Please sign in again.')}
+E(()=>{if(!auth)return;const check=()=>{if(authRef.current&&Date.now()>=authRef.current.expiresAt)clearAccount('Your account session expired. Please sign in again.')};const timer=setTimeout(check,Math.max(0,auth.expiresAt-Date.now()));document.addEventListener('visibilitychange',check);window.addEventListener('focus',check);return()=>{clearTimeout(timer);document.removeEventListener('visibilitychange',check);window.removeEventListener('focus',check)}},[auth]);
+async function loadHistory(){let token;try{token=accountToken()}catch(e){return}const gen=generation.current,seq=++historySeq.current;setHistoryState({loading:true,error:''});try{const records=await ReviewAPI.getAccountReviews(token);if(gen!==generation.current||seq!==historySeq.current)return;
+setHist(old=>{const local=old.filter(item=>{const id=item.reviewId||(runs.current[item.id]&&runs.current[item.id].reviewId);return !id||!records.some(r=>r.review_id===id)});return [...local,...records.slice().reverse().map(record=>{const req=record.request_data||{},q=req.question||'Saved review';return {id:record.review_id,reviewId:record.review_id,t:q.length>44?q.slice(0,44)+'?':q,q,status:record.status,phase:record.phase,request:req}})]});setHistoryState({loading:false,error:''})}catch(e){if(gen!==generation.current||seq!==historySeq.current||e.name==='AbortError')return;accountError(e);if(generation.current===gen)setHistoryState({loading:false,error:e.message})}}
+E(()=>{if(auth)loadHistory()},[auth]);
+const login=(result,email)=>{if(!result.token||!(result.expires_in_seconds>0)){setNotice('The backend returned an invalid session.');return}generation.current++;const a={token:result.token,expiresAt:Date.now()+result.expires_in_seconds*1000,email};authRef.current=a;setAuth(a);setNotice('')};
+const start=(q,cons,task,target)=>{try{accountToken()}catch(e){return}const selected=Number(s.selectedPapers),limit=Number(s.max);if(!Number.isInteger(selected)||selected<1||selected>1000||!Number.isInteger(limit)||limit<1||limit>1000){alert('Paper limits must be whole numbers from 1 to 1000.');return}const id=crypto.randomUUID(),run={id,q,cons,task,target,ds,settings:{...s,apiKeys:{...s.apiKeys}},events:[],lastId:0,status:'starting'};runs.current[id]=run;setHist(old=>[{id,t:q,q,status:'starting'},...old]);setCurrent(run);setV('research')};
+const startFrom=item=>{try{accountToken()}catch(e){return}let run=runs.current[item.id]||Object.values(runs.current).find(r=>r.reviewId&&r.reviewId===item.reviewId);if(!run){const req=item.request||{};run={id:item.id,reviewId:item.reviewId,q:item.q,cons:(req.constraints||[]).join('\n'),task:req.task,target:req.target_column,hadDataset:!!req.dataset_id,ds:null,settings:{...s,apiKeys:{...s.apiKeys}},events:[],lastId:0,status:item.status,phase:item.phase,isSaved:true};runs.current[item.id]=run}else if(!run.reviewToken||Date.now()>=run.reviewExpiresAt){run.reviewToken=null;run.needsRestore=false;run.isSaved=!!run.reviewId;if(item.reviewId){run.status=item.status;run.phase=item.phase}run.settings={...run.settings,apiKeys:{...s.apiKeys}}}setCurrent(run);setV('research')};
+const onDone=(run,data)=>{setLib(old=>{const n={...old};data.papers.forEach(p=>{n[p.id]=p});return n});setHist(old=>old.map(item=>item.id===run.id||item.reviewId===run.reviewId?{...item,status:'completed'}:item))};
+const toggle=id=>setSaved(a=>a.includes(id)?a.filter(i=>i!==id):[...a,id]);const open=p=>{setFrom(v==='saved'?'saved':'research');setPp(p);setV('paper')};const go=k=>setV(k);
+async function logout(){const a=authRef.current;if(!a)return;const active=Object.values(runs.current).some(r=>['starting','uploading','running','queued','awaiting_review','paused','cancelling'].includes(r.status))||hist.some(r=>['running','queued','awaiting_review','paused'].includes(r.status));if(active&&!window.confirm('Logging out closes your active review sessions and may interrupt reviews. Continue?'))return;ReviewAPI.abortAll();const pending=Date.now()<a.expiresAt?ReviewAPI.logout(a.token):null;clearAccount('Signing out?',true);const gen=generation.current;let confirmed=false;try{if(pending){await pending;confirmed=true}}catch(e){}if(gen===generation.current)setNotice(confirmed?'You have signed out.':'Local sign-out completed, but server-side revocation could not be confirmed.')}
+
+if(!connected)return h(Connection,{onContinue:()=>setConnected(true)});
+if(!auth)return h(Login,{ok:login,notice});
 const nav=v==='paper'?(from==='saved'?'saved':'home'):v==='research'?'home':v;
-return h('div',{className:'shell'},h(Sidebar,{v:nav,go}),h('main',{key:v,className:'pg'},
+return h('div',{className:'shell'},h(Sidebar,{v:nav,go,email:auth.email,logout}),h('main',{key:v,className:'pg'},
 v==='home'&&h(Chat,{start,ds,setDs,s}),
-v==='research'&&current&&h(Research,{key:current.id,run:current,openPaper:open,saved,toggle,onDone}),
-v==='paper'&&pp&&h(Paper,{p:pp,back,saved,toggle}),
-v==='sessions'&&h(Sessions,{go,start:startFrom,hist,runs:runs.current}),
-v==='saved'&&h(Saved,{saved,lib,openPaper:open,toggle,go}),
-v==='settings'&&h(Settings,{s,set})))
+v==='research'&&current&&h(Research,{key:current.id,run:current,openPaper:open,saved,toggle,onDone,accountToken,accountError,settings:s}),
+v==='paper'&&pp&&h(Paper,{p:pp,back:()=>setV(from),saved,toggle}),
+v==='sessions'&&h(Sessions,{start:startFrom,hist,runs:runs.current,historyState,refresh:loadHistory}),
+v==='saved'&&h(Saved,{saved,lib,openPaper:open,toggle,go}),v==='settings'&&h(Settings,{s,set})))
 }
 ReactDOM.createRoot(document.getElementById('root')).render(h(App));

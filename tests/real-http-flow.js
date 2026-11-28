@@ -9,19 +9,15 @@ function type(element,value) {const prototype=element.tagName==='TEXTAREA'?HTMLT
   element.dispatchEvent(new Event('input',{bubbles:true}));}
 window.addEventListener('load',async()=>{
   try {
-    (await waitFor(()=>document.querySelector('[role="button"]'))).click();
+    (await waitFor(()=>button('Connect to Local Backend'))).click();
+    (await waitFor(()=>button('Continue to Login'))).click();
+    type(await waitFor(()=>document.querySelector('input[type=email]')),'fixture@example.test');
+    type(document.querySelector('input[type=password]'),'synthetic-password');
     (await waitFor(()=>button('Sign In'))).click();
     (await waitFor(()=>button('Settings'))).click();
-    type(await waitFor(()=>document.querySelector('input[type=password]')),'synthetic-key');
-    const provider=[...document.querySelectorAll('select')].find(s=>[...s.options].some(o=>o.value==='Google Gemini'));
-    provider.value='OpenAlex';provider.dispatchEvent(new Event('change',{bubbles:true}));
-    await waitFor(()=>document.querySelector('input[type=password]').value==='');
-    type(document.querySelector('input[type=password]'),'synthetic-openalex');
-    provider.value='Semantic Scholar';provider.dispatchEvent(new Event('change',{bubbles:true}));
-    await waitFor(()=>document.querySelector('input[type=password]').value==='');
-    type(document.querySelector('input[type=password]'),'synthetic-semantic');
-    provider.value='Google Gemini';provider.dispatchEvent(new Event('change',{bubbles:true}));
-    await waitFor(()=>document.querySelector('input[type=password]').value==='synthetic-key');
+    type(await waitFor(()=>document.querySelector('input[placeholder="Enter your Gemini API key"]')),'synthetic-key');
+    type(document.querySelector('input[placeholder="Enter your OpenAlex API key"]'),'synthetic-openalex');
+    type(document.querySelector('input[placeholder="Enter your Semantic Scholar API key"]'),'synthetic-semantic');
     const selects=[...document.querySelectorAll('select')];
     const limit=selects.find(s=>[...s.options].some(o=>o.text==='80'));limit.value='20';limit.dispatchEvent(new Event('change',{bubbles:true}));
     type(document.querySelector('input[type=number]'),'3');
@@ -39,7 +35,7 @@ window.addEventListener('load',async()=>{
     await waitFor(()=>document.body.textContent.includes('Synthetic report'));
     if(!document.body.textContent.includes('Synthetic gap') || !document.body.textContent.includes('E001')) throw new Error('Missing report evidence');
     button('History').click();
-    (await waitFor(()=>button('View'))).click();
+    (await waitFor(()=>button('View report'))).click();
     await waitFor(()=>document.body.textContent.includes('Synthetic report'));
     if(JSON.stringify(localStorage).includes('synthetic-key')) throw new Error('Credential stored');
     document.title='REAL HTTP FLOW PASS';

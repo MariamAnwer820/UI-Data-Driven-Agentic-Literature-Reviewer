@@ -78,11 +78,13 @@ function Settings({s,set}) {
       h('h2',null,'Research'),
 
       Sel('Language model','model',[
+        'Gemini 3.5 Flash-Lite',
         'Gemini 2.5 Flash (free tier)',
         'Gemini 2.5 Pro'
       ]),
 
       Sel('Search engine','engine',[
+        'arXiv',
         'OpenAlex',
         'OpenAlex + Semantic Scholar',
         'Semantic Scholar'

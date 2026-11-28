@@ -22,7 +22,7 @@ if(!credentials.gemini_api_key)throw new Error('Add your Gemini API key in Setti
 if(run.isSaved){const restored=await ReviewAPI.restore(run.reviewId,credentials,run.accountToken,signal);run.token=restored.token;run.status=restored.status;run.events=restored.events;run.lastId=run.events.length?run.events[run.events.length-1].id:0;const detail=[...run.events].reverse().find(e=>e.type==='review_required');run.reviewDetails=detail&&detail.details;const paused=[...run.events].reverse().find(e=>e.type==='paused');run.pauseDetails=paused}
 else run.token=(await ReviewAPI.session(credentials,signal,run.accountToken)).token}
 if(run.ds&&run.ds.file&&!run.datasetId){run.status='uploading';update();run.datasetId=(await ReviewAPI.upload(run.ds.file,run.token,signal)).dataset_id}
-if(!run.reviewId){const providers={'OpenAlex':'openalex','Semantic Scholar':'semantic_scholar','OpenAlex + Semantic Scholar':'both'},models={'Gemini 2.5 Flash (free tier)':'gemini-2.5-flash','Gemini 2.5 Pro':'gemini-2.5-pro'};
+if(!run.reviewId){const providers={'arXiv':'arxiv','OpenAlex':'openalex','Semantic Scholar':'semantic_scholar','OpenAlex + Semantic Scholar':'both'},models={'Gemini 3.5 Flash-Lite':'gemini-3.5-flash-lite','Gemini 2.5 Flash (free tier)':'gemini-2.5-flash','Gemini 2.5 Pro':'gemini-2.5-pro'};
 const body={question:run.q,constraints:run.cons?[run.cons]:[],task:run.task||'classification',provider:providers[run.settings.engine],model:models[run.settings.model],papers_per_search:Number(run.settings.max),selected_papers:Number(run.settings.selectedPapers),client_request_id:run.id};
 if(run.datasetId){body.dataset_id=run.datasetId;body.target_column=run.target}
 const job=await ReviewAPI.start(body,run.token,signal);run.reviewId=job.review_id;run.status=job.status}
